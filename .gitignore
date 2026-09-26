@@ -4,3 +4,19 @@
 .env.*
 !.env.example
 *.key
+
+# Publishing tree: keep maintenance inputs and temporary output outside this folder.
+/work/
+/tmp/
+/temp/
+/tools/
+/regen/
+/node_modules/
+.cache/
+__pycache__/
+*.pyc
+*.log
+*.tmp
+*.bak
+*.orig
+*.part.mp3

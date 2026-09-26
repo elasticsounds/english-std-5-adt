@@ -7,20 +7,23 @@
     <title>English Pupil’s Book Standard Five</title>
     <meta name="title-id" content="pg003_sec001" />
     <meta name="page-section-id" content="4" />
-    <link href="./content/tailwind_output.css" rel="stylesheet">
-    <link href="./assets/libs/fontawesome/css/all.min.css" rel="stylesheet">
-    <link href="./assets/fonts.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible&amp;display=swap" rel="stylesheet">
-
+    <link href="./content/tailwind_output.css?v=7" rel="stylesheet">
+    <link href="./assets/libs/fontawesome/css/all.min.css?v=7" rel="stylesheet">
+    <link href="./assets/fonts.css?v=7" rel="stylesheet">
     <style>
       body, p, h1, h2, h3, h4, h5, h6, span, div, button, input, textarea, select { font-family: 'Atkinson Hyperlegible','Merriweather',sans-serif; }
       .toc-row { display: grid; grid-template-columns: max-content minmax(2rem, 1fr) 3.5rem; align-items: baseline; column-gap: .55rem; }
       .toc-leader { min-width: 2rem; border-bottom: .18rem dotted #525252; transform: translateY(-.2rem); }
       .toc-page { text-align: right; font-variant-numeric: tabular-nums; }
       @media (max-width: 640px) { .toc-row { grid-template-columns: minmax(0, 1fr) 2.5rem; } .toc-leader { display: none; } }
-    </style></head>
+    </style><link rel="stylesheet" href="./assets/sign-language-video.css?v=7">
+    <link href="./assets/mobile-sheet-drag.css?v=7" rel="stylesheet">
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/favicon_io/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon_io/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon_io/favicon-16x16.png">
+    <link rel="shortcut icon" href="./assets/favicon_io/favicon.ico">
+    <link rel="manifest" href="./assets/favicon_io/site.webmanifest">
+</head>
 
 <body class="min-h-screen flex items-center justify-center">
     <main class="w-full">
@@ -191,9 +194,11 @@
 
     <div class="relative z-50" id="interface-container"></div>
     <div class="relative z-50" id="nav-container"></div>
-    <script src="./assets/offline-preloader.js"></script>
-    <script src="./assets/scorm.js"></script>
-    <script src="./assets/base.bundle.local.js"></script>
+    <script src="./assets/offline-preloader.js?v=7"></script>
+    <script src="./assets/scorm.js?v=7"></script>
+    <script src="./assets/media-playback-independence.js?v=7"></script>
+<script src="./assets/base.bundle.local.js?v=7"></script>
+<script src="./assets/sign-language-video.js?v=7"></script>
     <script>
       (() => {
         const tocTitles = {
@@ -217,6 +222,7 @@
         new MutationObserver(alignTitles).observe(document.getElementById('content'), { childList: true, subtree: true, characterData: true });
       })();
     </script>
+    <script src="./assets/mobile-sheet-drag.js?v=7"></script>
 </body>
 
 </html>
