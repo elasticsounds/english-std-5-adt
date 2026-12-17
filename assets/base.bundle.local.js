@@ -39700,6 +39700,7 @@ function useAtomValueWithDelay<Value>(
     const containerRef = (0, import_react14.useRef)(null);
     const videoRef = (0, import_react14.useRef)(null);
     const dragOffsetRef = (0, import_react14.useRef)(null);
+    const dragMovedRef = (0, import_react14.useRef)(false);
     const [position, setPosition] = useAtom(slVideoPositionAtom);
     const [isDragging, setIsDragging] = (0, import_react14.useState)(false);
     const [aspectRatio, setAspectRatio] = (0, import_react14.useState)(null);
@@ -39712,6 +39713,7 @@ function useAtomValueWithDelay<Value>(
       videoRef.current?.pause();
     }, [activeMedia]);
     if (src === null) return null;
+    const postProduced = document.body.classList.contains("adt-post");
     const positioned = position !== null;
     const baseWidth = 320;
     const videoHeight = aspectRatio ? Math.round(baseWidth / aspectRatio) : Math.round(baseWidth * (3 / 5));
@@ -39731,7 +39733,8 @@ function useAtomValueWithDelay<Value>(
       if (!el) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
-      dragOffsetRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      dragMovedRef.current = false;
+      dragOffsetRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top, startX: e.clientX, startY: e.clientY };
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDragging(true);
     };
@@ -39739,6 +39742,7 @@ function useAtomValueWithDelay<Value>(
       const el = containerRef.current;
       const offset4 = dragOffsetRef.current;
       if (!el || !offset4) return;
+      if (Math.hypot(e.clientX - offset4.startX, e.clientY - offset4.startY) > 4) dragMovedRef.current = true;
       const next = clamp3({ x: e.clientX - offset4.x, y: e.clientY - offset4.y });
       el.style.left = `${next.x}px`;
       el.style.top = `${next.y}px`;
@@ -39753,6 +39757,24 @@ function useAtomValueWithDelay<Value>(
       dragOffsetRef.current = null;
       setPosition(next);
       setIsDragging(false);
+    };
+    const moveToCorner = () => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const right = window.innerWidth - rect.width - 16;
+      const lower = window.innerHeight - rect.height - 80;
+      const leftSide = rect.left < Math.max(16, right) / 2;
+      const nearTop = rect.top < Math.max(16, lower) / 2;
+      setPosition(clamp3({ x: nearTop ? right : 16, y: right <= 16 ? (nearTop ? lower : 16) : (leftSide ? 16 : lower) }));
+    };
+    const moveVideoByKey = (event) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key];
+      if (!delta && event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (delta) setPosition(clamp3({ x: rect.left + delta[0], y: rect.top + delta[1] }));
+      else moveToCorner();
     };
     const style = positioned ? {
       left: position.x,
@@ -39778,8 +39800,11 @@ function useAtomValueWithDelay<Value>(
             "div",
             {
               role: "button",
-              "aria-label": t("sign-language-drag-handle") || "Drag sign language video",
+              "aria-label": postProduced ? "Move sign language video" : t("sign-language-drag-handle") || "Drag sign language video",
+              "aria-description": postProduced ? "Use arrow keys to move. Press Enter or Space, or tap, to move to another corner." : void 0,
               tabIndex: 0,
+              onKeyDown: postProduced ? moveVideoByKey : void 0,
+              onClick: postProduced ? () => { if (!dragMovedRef.current) moveToCorner(); } : void 0,
               onPointerDown,
               onPointerMove,
               onPointerUp,
@@ -39823,6 +39848,7 @@ function useAtomValueWithDelay<Value>(
               ref: videoRef,
               src,
               autoPlay: true,
+              "aria-label": postProduced ? "Sign language video for this lesson" : void 0,
               playsInline: true,
               controls: true,
               onLoadedMetadata: (e) => {
@@ -50237,7 +50263,8 @@ function useAtomValueWithDelay<Value>(
     const submitVisible = useAtomValue(submitVisibleAtom);
     const topClassname = embed ? "top-3" : isCompact ? "top-21" : "top-18";
     const bottomClassname = embed ? "bottom-3" : isCompact ? "bottom-21" : "bottom-18";
-    const showPill = activityMode && submitVisible && !(embed && submitState === "next");
+    const inlineActivity = document.body.classList.contains("adt-post");
+    const showPill = activityMode && submitVisible && !inlineActivity && !(embed && submitState === "next");
     (0, import_react32.useEffect)(() => {
       if (embed || !showPill) return;
       document.body.setAttribute("data-activity-dock", isTop ? "top" : "bottom");
@@ -54583,7 +54610,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
   }
   function getActivityInputs(section) {
     return section.querySelectorAll(
-      'input[type="text"]:not(#filter-input), textarea:not(#filter-input)'
+      'input[type="text"]:not(#filter-input, [data-adt-follow-up] *), textarea:not(#filter-input, [data-adt-follow-up] *)'
     );
   }
   function normalize(value) {
@@ -54595,7 +54622,9 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     const isFilled = value !== "";
     if (!isFilled) return { isCorrect: false, isFilled: false };
     const correct = getCorrectAnswer(itemId);
+    const postProduced = input.closest("body.adt-post") !== null;
     if (correct === "" || correct === void 0) {
+      if (postProduced) return { isCorrect: false, isFilled: true };
       return { isCorrect: true, isFilled: true };
     }
     if (correct.includes("|")) {
@@ -54620,7 +54649,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
       }
       return { isCorrect: true, isFilled: true };
     }
-    return { isCorrect: correct.toLowerCase() === value, isFilled: true };
+    return { isCorrect: (postProduced ? normalize(correct) : correct.toLowerCase()) === value, isFilled: true };
   }
   function liveValidate(input) {
     const value = input.value.trim();
@@ -54681,6 +54710,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     const found = document.querySelector(FITB_SELECTOR);
     if (!found) return null;
     const section = found;
+    const postProduced = document.body.classList.contains("adt-post");
     const store = getDefaultStore();
     if (!section.getAttribute("role")) section.setAttribute("role", "form");
     if (!section.getAttribute("aria-label")) {
@@ -54695,16 +54725,81 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     loadInputState(initialInputs);
     const hasNextPage = findNextPageHref4() !== null;
     let listenerCleanups = [];
+    let checked = false;
+    let localStatus;
+    let localCheck;
+    if (postProduced) {
+      const actions = document.createElement("div");
+      actions.className = "adt-actions";
+      localCheck = document.createElement("button");
+      localCheck.type = "button";
+      localCheck.className = "adt-button adt-primary";
+      localCheck.textContent = "Check answers";
+      localStatus = document.createElement("p");
+      localStatus.setAttribute("role", "status");
+      localCheck.addEventListener("click", checkAnswers);
+      actions.append(localCheck, localStatus);
+      const nextHref = findNextPageHref4();
+      if (nextHref) {
+        const next = document.createElement("a");
+        next.className = "adt-inline-next";
+        next.href = nextHref;
+        next.textContent = "Next page";
+        actions.append(next);
+      }
+      const followUp = section.querySelector("[data-adt-follow-up]");
+      section.insertBefore(actions, followUp);
+    }
+
+    function describeField(input, index) {
+      const sentence = input.closest(".fitb-sentence");
+      if (!input.id) input.id = "adt-blank-" + (index + 1);
+      const feedbackId = input.id + "-feedback";
+      let feedback = document.getElementById(feedbackId);
+      if (!feedback) {
+        feedback = document.createElement("span");
+        feedback.id = feedbackId;
+        feedback.className = "adt-field-feedback";
+        input.insertAdjacentElement("afterend", feedback);
+      }
+      if (sentence) {
+        const prompt = sentence.cloneNode(true);
+        prompt.querySelectorAll("input").forEach((blank) => blank.replaceWith(" blank "));
+        prompt.querySelectorAll(".adt-field-feedback").forEach((note) => note.remove());
+        input.setAttribute("aria-label", "Blank " + (index + 1) + ". " + prompt.textContent.trim());
+      }
+      input.setAttribute("aria-describedby", feedbackId);
+      return feedback;
+    }
+
+    function reportField(input, index, result) {
+      const feedback = describeField(input, index);
+      input.setAttribute("aria-invalid", String(result ? !result.isCorrect : false));
+      input.dataset.result = result?.isCorrect ? "correct" : "";
+      feedback.dataset.state = result ? (result.isCorrect ? "correct" : "error") : "";
+      feedback.textContent = result ? (result.isCorrect ? " Correct. " : result.isFilled ? " Try again. " : " Enter an answer. ") : "";
+    }
+
     function attachInputListeners() {
       listenerCleanups.forEach((off) => off());
       listenerCleanups = [];
-      getActivityInputs(section).forEach((input) => {
+      getActivityInputs(section).forEach((input, index) => {
+        if (postProduced) reportField(input, index);
         const onInput = () => {
           clearInputValidationFeedback(input);
-          liveValidate(input);
+          if (postProduced) {
+            reportField(input, index);
+            localStatus.textContent = "";
+            if (checked) {
+              checked = false;
+              resetSubmit();
+            }
+          } else {
+            liveValidate(input);
+          }
           saveInputState(input);
           const itemId = input.getAttribute("data-activity-item");
-          if (itemId) {
+          if (itemId && !postProduced) {
             getInterchangeable(itemId)?.forEach((altId) => {
               const alt = document.querySelector(
                 `[data-activity-item="${altId}"]`
@@ -54736,13 +54831,35 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
       store.set(submitStateAtom, "submit");
       store.set(submitLabelAtom, null);
       store.set(skipEnabledAtom, hasNextPage);
-      updateSubmitEnabled(section);
+      if (postProduced) store.set(submitEnabledAtom, true);
+      else updateSubmitEnabled(section);
     }
+    function checkAnswers() {
+      let firstProblem;
+      let correct = 0;
+      const inputs = getActivityInputs(section);
+      inputs.forEach((input, index) => {
+        const result = validateValue(input);
+        reportField(input, index, result);
+        if (result.isCorrect) correct++;
+        else firstProblem ??= input;
+      });
+      checked = !firstProblem && inputs.length > 0;
+      localStatus.textContent = checked ? "All answers are correct." : correct + " of " + inputs.length + " answers correct. Review the marked fields.";
+      if (firstProblem) firstProblem.focus();
+      store.set(submitStateAtom, checked ? "next" : "submit");
+      store.set(submitEnabledAtom, checked ? hasNextPage : true);
+    }
+
     function handleValidate() {
       const state = store.get(submitStateAtom);
       if (state === "next") {
         const href = findNextPageHref4();
         if (href) window.location.href = href;
+        return;
+      }
+      if (postProduced) {
+        checkAnswers();
         return;
       }
       const result = validateAll(section);
@@ -54794,7 +54911,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
       const inputs = getActivityInputs(section);
       loadInputState(inputs);
       attachInputListeners();
-      updateSubmitEnabled(section);
+      if (!postProduced) updateSubmitEnabled(section);
       if (focusedItem) {
         const restored = document.querySelector(
           `[data-activity-item="${focusedItem}"]`
@@ -59218,6 +59335,11 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     };
     const handleValidate = () => {
       if (store.get(submitStateAtom) === "next") {
+        if (registered.some(({ handlers }) => handlers.isComplete && !handlers.isComplete())) {
+          store.set(submitStateAtom, "submit");
+          void runValidation();
+          return;
+        }
         const href = findNextPageHref10();
         if (href) window.location.href = href;
         return;

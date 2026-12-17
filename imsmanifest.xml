@@ -25,6 +25,8 @@
               type="webcontent"
               adlcp:scormtype="sco"
               href="index.html">
+      <file href="assets/adt-post-production.css" />
+      <file href="assets/adt-practice.js" />
       <file href="assets/base.bundle.local.js" />
       <file href="assets/config.json" />
       <file href="assets/favicon_io/about.txt" />
