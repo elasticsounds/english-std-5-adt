@@ -37,7 +37,6 @@
     const fields = Array.from(root.querySelectorAll('[data-adt-answer]'));
     const status = root.querySelector('[data-adt-status]');
     const model = root.querySelector('[data-adt-model]');
-    const check = root.querySelector('[data-adt-check]');
     const studentReview = root.querySelector('[data-adt-reviewed]');
     const responseFields = fields.filter((field) => !field.dataset.adtAnswer);
     let complete = false;
@@ -57,7 +56,12 @@
         complete = false;
         if (studentReview) studentReview.checked = false;
         status.textContent = '';
+        section.dispatchEvent(new Event('adt:activity-edited'));
       });
+    });
+    studentReview?.addEventListener('change', () => {
+      complete = false;
+      section.dispatchEvent(new Event('adt:activity-edited'));
     });
 
     function validate() {
@@ -97,13 +101,6 @@
       return complete;
     }
 
-    check.addEventListener('click', validate);
-    root.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && event.target.matches('input[type="text"][data-adt-answer]')) {
-        event.preventDefault();
-        validate();
-      }
-    });
     if (root === section) register(section, { validate, isComplete: () => complete });
     return { validate, isComplete: () => complete };
   }
@@ -128,11 +125,19 @@
       status.hidden = false;
     }
 
-    function moveFocus(cell) {
+    function moveFocus(cell, reveal = true) {
       active.tabIndex = -1;
       active = cell;
       active.tabIndex = 0;
-      active.focus();
+      active.focus({ preventScroll: true });
+      if (!reveal) return;
+      const bounds = cell.getBoundingClientRect();
+      const gridBounds = grid.parentElement.getBoundingClientRect();
+      const dock = document.querySelector('#nav-container button[title="Submit"], #nav-container button[title="Next"]');
+      const bottom = dock && !dock.closest('[aria-hidden="true"]') ? dock.getBoundingClientRect().top : window.innerHeight;
+      if (bounds.left < gridBounds.left || bounds.right > gridBounds.right || bounds.top < 0 || bounds.bottom > bottom) {
+        cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
 
     function clearStart() {
@@ -188,7 +193,7 @@
     }
 
     function choose(cell) {
-      moveFocus(cell);
+      moveFocus(cell, false);
       if (!start) {
         start = cell;
         start.setAttribute('aria-pressed', 'true');
@@ -271,7 +276,9 @@
   }
 
   document.querySelectorAll('[data-adt-practice]').forEach((root) => {
-    if (!root.closest('[data-adt-word-search]')) initializePractice(root);
+    if (root.closest('[data-adt-word-search]')) return;
+    const practice = initializePractice(root);
+    if (root.hasAttribute('data-adt-follow-up')) root.closest('section').adtFollowUp = practice;
   });
   const wordSearch = document.querySelector('[data-adt-word-search]');
   if (wordSearch) initializeWordSearch(wordSearch);

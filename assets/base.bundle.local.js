@@ -50263,8 +50263,7 @@ function useAtomValueWithDelay<Value>(
     const submitVisible = useAtomValue(submitVisibleAtom);
     const topClassname = embed ? "top-3" : isCompact ? "top-21" : "top-18";
     const bottomClassname = embed ? "bottom-3" : isCompact ? "bottom-21" : "bottom-18";
-    const inlineActivity = document.body.classList.contains("adt-post");
-    const showPill = activityMode && submitVisible && !inlineActivity && !(embed && submitState === "next");
+    const showPill = activityMode && submitVisible && !(embed && submitState === "next");
     (0, import_react32.useEffect)(() => {
       if (embed || !showPill) return;
       document.body.setAttribute("data-activity-dock", isTop ? "top" : "bottom");
@@ -50286,7 +50285,7 @@ function useAtomValueWithDelay<Value>(
           shouldHide && "opacity-0 pointer-events-none",
           shouldHide && (isTop ? "-translate-y-[150%]" : "translate-y-[150%]")
         ),
-        "aria-label": t("dock-label") || "Activity controls",
+        "aria-label": document.body.classList.contains("adt-post") ? "Activity controls" : t("dock-label") || "Activity controls",
         children: /* @__PURE__ */ (0, import_jsx_runtime89.jsx)(DockActivityActions, {})
       }
     );
@@ -53201,7 +53200,7 @@ function useAtomValueWithDelay<Value>(
   }
   function groupKeyForOption(option) {
     const radio = option.querySelector('input[type="radio"]');
-    return radio?.name || DEFAULT_GROUP_KEY;
+    return radio?.name || option.closest("[data-activity-group]")?.dataset.activityGroup || DEFAULT_GROUP_KEY;
   }
   function findOptionElements(section) {
     const explicit = Array.from(
@@ -53269,6 +53268,8 @@ function useAtomValueWithDelay<Value>(
   }
   function clearGroupStyles(group, isStandaloneQuiz) {
     group.options.forEach((opt) => clearOptionState(opt, isStandaloneQuiz));
+    const feedback = group.options[0]?.closest("[data-activity-group]")?.querySelector("[data-activity-feedback]");
+    if (feedback) feedback.textContent = "";
   }
   function markSelection(option, group, isStandaloneQuiz) {
     clearGroupStyles(group, isStandaloneQuiz);
@@ -53296,6 +53297,13 @@ function useAtomValueWithDelay<Value>(
     option.setAttribute("aria-invalid", isCorrect ? "false" : "true");
   }
   function showFeedback(option, isCorrect, isStandaloneQuiz) {
+    const groupFeedback = option.closest("[data-activity-group]")?.querySelector("[data-activity-feedback]");
+    if (groupFeedback) {
+      const explanation = resolveExplanation(option);
+      groupFeedback.textContent = explanation || (isCorrect ? "Correct." : "Try again.");
+      groupFeedback.dataset.state = isCorrect ? "correct" : "error";
+      return;
+    }
     if (!isStandaloneQuiz) return;
     const container = option.querySelector(".feedback-container");
     if (!container) return;
@@ -53329,6 +53337,8 @@ function useAtomValueWithDelay<Value>(
     const correctAnswers = readCorrectAnswers(section);
     const sectionType = section.getAttribute("data-section-type");
     const isStandaloneQuiz = sectionType === "activity_quiz";
+    const summary = section.querySelector("[data-activity-summary]");
+    const storageKey = summary ? "adt-choice:" + section.dataset.sectionId : null;
     const findPostCorrectHref = findNextPageHref;
     const immediateValidation = isStandaloneQuiz;
     const groups = buildGroups(section);
@@ -53377,6 +53387,9 @@ function useAtomValueWithDelay<Value>(
     const handleSelect = (option) => {
       const group = findGroupForOption(groups, option);
       if (!group) return;
+      if (option.closest("[data-activity-group]")) {
+        group.options.forEach((item) => { item.tabIndex = item === option ? 0 : -1; });
+      }
       if (option !== document.activeElement) option.focus();
       if (immediateValidation) {
         validateImmediately(option, group);
@@ -53384,9 +53397,18 @@ function useAtomValueWithDelay<Value>(
       }
       if (group.validated) clearGroupStyles(group, isStandaloneQuiz);
       markSelection(option, group, isStandaloneQuiz);
+      if (summary) summary.textContent = "";
       playActivitySound("drop");
       group.selected = option;
       group.validated = false;
+      if (storageKey) {
+        const selected = groups.flatMap((item) => item.selected ? [getOptionItemId(item.selected)] : []);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(selected));
+        } catch {
+          // Selection is still available in the active page.
+        }
+      }
       store.set(submitStateAtom, "submit");
       store.set(submitLabelAtom, null);
       store.set(submitEnabledAtom, anyGroupSelected());
@@ -53402,10 +53424,12 @@ function useAtomValueWithDelay<Value>(
       let allCorrect = true;
       let correctCount = 0;
       let unansweredCount = 0;
+      let firstProblem;
       for (const group of groups) {
         if (!group.selected) {
           allCorrect = false;
           unansweredCount++;
+          firstProblem ??= group.options[0];
           continue;
         }
         const itemId = getOptionItemId(group.selected);
@@ -53418,10 +53442,20 @@ function useAtomValueWithDelay<Value>(
         showFeedback(group.selected, isCorrect, isStandaloneQuiz);
         group.validated = true;
         if (isCorrect) correctCount++;
-        else allCorrect = false;
+        else {
+          allCorrect = false;
+          firstProblem ??= group.selected;
+        }
       }
       playActivitySound(allCorrect ? "success" : "error");
-      if (!isStandaloneQuiz) {
+      if (summary) {
+        const wrongCount = groups.length - correctCount - unansweredCount;
+        summary.textContent = allCorrect ? "All answers are correct." :
+          correctCount + " of " + groups.length + " answers correct." +
+          (unansweredCount ? " " + unansweredCount + " unanswered." : "") +
+          (wrongCount ? " " + wrongCount + " to review." : "");
+        firstProblem?.focus();
+      } else if (!isStandaloneQuiz) {
         showActivityProgressToast({
           total: groups.length,
           correct: correctCount,
@@ -53443,7 +53477,7 @@ function useAtomValueWithDelay<Value>(
       const href = findNextPageHref();
       if (href) window.location.href = href;
     };
-    section.setAttribute("role", "radiogroup");
+    section.setAttribute("role", section.querySelector("[data-activity-group]") ? "group" : "radiogroup");
     const applyLocalizedAria = () => {
       section.setAttribute(
         "aria-label",
@@ -53459,6 +53493,20 @@ function useAtomValueWithDelay<Value>(
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             handleSelect(option);
+          } else if (option.closest("[data-activity-group]")) {
+            const index = group.options.indexOf(option);
+            const last = group.options.length - 1;
+            const keys = {
+              ArrowUp: index === 0 ? last : index - 1,
+              ArrowLeft: index === 0 ? last : index - 1,
+              ArrowDown: index === last ? 0 : index + 1,
+              ArrowRight: index === last ? 0 : index + 1,
+              Home: 0,
+              End: last
+            };
+            if (!Object.hasOwn(keys, e.key)) return;
+            e.preventDefault();
+            handleSelect(group.options[keys[e.key]]);
           }
         };
         const onFocus = () => {
@@ -53481,7 +53529,7 @@ function useAtomValueWithDelay<Value>(
         option.addEventListener("blur", onBlur);
         option.setAttribute("role", "radio");
         option.setAttribute("aria-checked", "false");
-        option.setAttribute("tabindex", "0");
+        option.tabIndex = !option.closest("[data-activity-group]") || option === group.options[0] ? 0 : -1;
         const innerRadio = option.querySelector(
           'input[type="radio"]'
         );
@@ -53528,6 +53576,23 @@ function useAtomValueWithDelay<Value>(
     store.set(validateHandlerAtom, () => handleValidate);
     store.set(skipHandlerAtom, () => handleSkip);
     resetState();
+    if (storageKey) {
+      try {
+        const selected = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+        if (Array.isArray(selected)) {
+          for (const group of groups) {
+            const option = group.options.find((item) => selected.includes(getOptionItemId(item)));
+            if (!option) continue;
+            markSelection(option, group, isStandaloneQuiz);
+            group.selected = option;
+            group.options.forEach((item) => { item.tabIndex = item === option ? 0 : -1; });
+          }
+          store.set(submitEnabledAtom, anyGroupSelected());
+        }
+      } catch {
+        // The activity can still be answered when saved data is unavailable.
+      }
+    }
     const unsubTranslations = store.sub(translationsAtom, () => {
       applyLocalizedAria();
       for (const group of groups) {
@@ -54727,28 +54792,12 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     let listenerCleanups = [];
     let checked = false;
     let localStatus;
-    let localCheck;
     if (postProduced) {
-      const actions = document.createElement("div");
-      actions.className = "adt-actions";
-      localCheck = document.createElement("button");
-      localCheck.type = "button";
-      localCheck.className = "adt-button adt-primary";
-      localCheck.textContent = "Check answers";
       localStatus = document.createElement("p");
+      localStatus.className = "adt-activity-status";
       localStatus.setAttribute("role", "status");
-      localCheck.addEventListener("click", checkAnswers);
-      actions.append(localCheck, localStatus);
-      const nextHref = findNextPageHref4();
-      if (nextHref) {
-        const next = document.createElement("a");
-        next.className = "adt-inline-next";
-        next.href = nextHref;
-        next.textContent = "Next page";
-        actions.append(next);
-      }
       const followUp = section.querySelector("[data-adt-follow-up]");
-      section.insertBefore(actions, followUp);
+      section.insertBefore(localStatus, followUp);
     }
 
     function describeField(input, index) {
@@ -54807,7 +54856,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
               if (alt) liveValidate(alt);
             });
           }
-          if (store.get(submitStateAtom) === "submit") {
+          if (!postProduced && store.get(submitStateAtom) === "submit") {
             updateSubmitEnabled(section);
           }
         };
@@ -54844,8 +54893,9 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
         if (result.isCorrect) correct++;
         else firstProblem ??= input;
       });
-      checked = !firstProblem && inputs.length > 0;
-      localStatus.textContent = checked ? "All answers are correct." : correct + " of " + inputs.length + " answers correct. Review the marked fields.";
+      const blanksCorrect = !firstProblem && inputs.length > 0;
+      checked = blanksCorrect && (section.adtFollowUp?.validate() ?? true);
+      localStatus.textContent = blanksCorrect ? "All blanks are correct." : correct + " of " + inputs.length + " answers correct. Review the marked fields.";
       if (firstProblem) firstProblem.focus();
       store.set(submitStateAtom, checked ? "next" : "submit");
       store.set(submitEnabledAtom, checked ? hasNextPage : true);
@@ -54854,6 +54904,10 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     function handleValidate() {
       const state = store.get(submitStateAtom);
       if (state === "next") {
+        if (postProduced && section.adtFollowUp && !section.adtFollowUp.isComplete()) {
+          checkAnswers();
+          return;
+        }
         const href = findNextPageHref4();
         if (href) window.location.href = href;
         return;
@@ -54901,6 +54955,11 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
       if (href) window.location.href = href;
     }
     attachInputListeners();
+    const onEdited = () => {
+      checked = false;
+      resetSubmit();
+    };
+    if (postProduced) section.addEventListener("adt:activity-edited", onEdited);
     store.set(validateHandlerAtom, () => handleValidate);
     store.set(skipHandlerAtom, () => handleSkip);
     resetSubmit();
@@ -54920,6 +54979,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
       }
     });
     return () => {
+      if (postProduced) section.removeEventListener("adt:activity-edited", onEdited);
       listenerCleanups.forEach((off) => off());
       unsubTranslations();
       store.set(validateHandlerAtom, () => null);
@@ -59314,6 +59374,10 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     const store = getDefaultStore();
     const hasNextPage = findNextPageHref10() !== null;
     const registered = [];
+    const onEdited = () => {
+      store.set(submitStateAtom, "submit");
+      store.set(submitEnabledAtom, true);
+    };
     const runValidation = async () => {
       if (registered.length === 0) return;
       let allPass = true;
@@ -59364,6 +59428,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
         return;
       }
       registered.push(entry);
+      if (document.body.classList.contains("adt-post")) entry.section.addEventListener("adt:activity-edited", onEdited);
       wire();
     };
     if (Array.isArray(pending)) {
@@ -59371,6 +59436,7 @@ ${OPTION_BASE} [${MARK_ATTR}="incorrect"] {
     }
     window.adtRegisterCustomActivity = (section, handlers) => register3({ section, handlers });
     return () => {
+      registered.forEach(({ section }) => section.removeEventListener("adt:activity-edited", onEdited));
       store.set(validateHandlerAtom, () => null);
       store.set(skipHandlerAtom, () => null);
       store.set(submitEnabledAtom, false);
